@@ -37,7 +37,7 @@
   var lang = "ar"; try { lang = localStorage.getItem("diakon-lang") || "ar"; } catch (e) {}
   var X = function () { return T[lang]; };
   var me = null, years = [], gender = "male", settings = {};
-  var CROSS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2h4v3h3V2h2v5h-5v3h8v4h-8v3h5v5h-2v-3h-3v3h-4v-3H7v3H5v-5h5v-3H2v-4h8V7H5V2h2v3h3z"/></svg>';
+  var CROSS = '<span class="glyph" aria-hidden="true">Ⲇ</span>';
   var esc = function (x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var pick = function (ar, en) { return lang === "ar" ? ar : (en || ar); };
   var toEmail = function (u) { return u.trim().toLowerCase() + "@diakon.local"; };
