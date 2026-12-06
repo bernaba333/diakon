@@ -1,5 +1,5 @@
-/* Diakon real app, slice 2: login/join/approval/curriculum + QR attendance, grades, points & ranking, my info, students,
-   notifications, support, settings, curriculum editing. Needs supabase/002_slice2.sql run once. */
+/* Diakon real app, multi-school edition (v6). Needs supabase/004_schools.sql run once.
+   Roles: super_admin (platform owner) > admin (one school) > servant > student. School link: ?s=<code> */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -36,13 +36,19 @@
   };
   var lang = "ar"; try { lang = localStorage.getItem("diakon-lang") || "ar"; } catch (e) {}
   var X = function () { return T[lang]; };
-  var me = null, years = [], gender = "male", settings = {};
+  var me = null, years = [], gender = "male", settings = {}, dev = {}, school = null, schoolCode = null, ctxId = null, joinNote = "", enterNote = "";
+  var BASE = (location.protocol === "http:" || location.protocol === "https:") ? location.origin + location.pathname : "https://diakon.pinshti.com/";
+  var lsGet = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  var lsSet = function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
   var CROSS = '<span class="glyph" aria-hidden="true">Ⲇ</span>';
   var esc = function (x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var pick = function (ar, en) { return lang === "ar" ? ar : (en || ar); };
   var toEmail = function (u) { return u.trim().toLowerCase() + "@diakon.local"; };
-  var isStaff = function () { return me && (me.role === "servant" || me.role === "admin"); };
-  var isAdmin = function () { return me && me.role === "admin"; };
+  var isStaff = function () { return !!me && (me.role === "servant" || me.role === "admin" || me.role === "super_admin"); };
+  var isAdmin = function () { return !!me && (me.role === "admin" || me.role === "super_admin"); };   // admin level: edits the school
+  var isSuper = function () { return !!me && me.role === "super_admin"; };
+  var sid = function () { return isSuper() ? ctxId : (me && me.school_id); };   // the school being worked on (super: the one entered)
+  var schoolLink = function (code) { return BASE + "?s=" + code; };
   var net = function () { return X().netErr; };
 
   var timers = [], camStream = null, scanTimer = null;
@@ -95,14 +101,32 @@
   }
 
   /* ---------- data ---------- */
+  // settings = what the screens read: the school's branding + the platform developer's details
+  function mergeSettings() {
+    var s = school;
+    settings = {
+      school_name_ar: s ? s.name_ar : "دياكون", school_name_en: s ? s.name_en : "Diakon",
+      tagline_ar: s ? s.tagline_ar : "منصة مدارس الشمامسة", tagline_en: s ? s.tagline_en : "Deacons' schools platform",
+      church_ar: s && s.church_ar, church_en: s && s.church_en, logo_url: s && s.logo_url,
+      notify_parent: s ? s.notify_parent : true, late_after_minutes: s ? s.late_after_minutes : 10,
+      dev_phone: dev.dev_phone, dev_name: dev.dev_name
+    };
+  }
+  // before login: global developer info + the school named in the link (branding and year list only)
   function loadPublic() {
-    return Promise.all([
-      sb.from("years").select("*").order("position"),
-      sb.from("app_settings").select("*").eq("id", 1).maybeSingle()
-    ]).then(function (r) {
-      if (r[0].data) years = r[0].data;
-      if (r[1].data) settings = r[1].data;
-    }).catch(function () {});
+    var p1 = sb.from("app_settings").select("*").eq("id", 1).maybeSingle().then(function (r) { dev = r.data || {}; }, function () {});
+    var p2 = schoolCode ? sb.rpc("school_public", { p_code: schoolCode }).then(function (r) {
+      school = r.data || null; years = (school && school.years) || [];
+      joinNote = school ? "" : pick("المدرسة دي مش موجودة أو متوقفة دلوقتي. اطلب لينك المدرسة من الإدارة.", "This school does not exist or is switched off. Ask the administration for the school link.");
+    }, function () {}) : Promise.resolve();
+    return Promise.all([p1, p2]).then(mergeSettings);
+  }
+  // after login: the full row of the school we work in, plus its years
+  function loadSchool(id) {
+    if (!id) { school = null; years = []; mergeSettings(); return Promise.resolve(); }
+    return Promise.all([sb.from("schools").select("*").eq("id", id).maybeSingle(), sb.from("years").select("*").eq("school_id", id).order("position")]).then(function (r) {
+      school = r[0].data || null; years = r[1].data || []; mergeSettings();
+    });
   }
   function loadProfile() {
     return sb.auth.getSession().then(function (r) {
@@ -129,7 +153,7 @@
         if (!pr) { msg(t.badLogin); return sb.auth.signOut(); }
         if (pr.status === "pending") { msg(t.pendingLogin); return sb.auth.signOut(); }
         if (pr.status === "rejected") { msg(t.rejected); return sb.auth.signOut(); }
-        me = pr; $("l-pass").value = ""; renderHome(); show("home");
+        $("l-pass").value = ""; return enter(pr).then(function (ok) { if (!ok) return sb.auth.signOut(); });
       });
     }).catch(function () { msg(t.netErr); }).then(function () { $("login-btn").disabled = false; });
   });
@@ -137,6 +161,7 @@
   $("join-form").addEventListener("submit", function (e) {
     e.preventDefault(); var t = X(), name = $("j-name").value.trim(), u = $("j-user").value.trim().toLowerCase(), p = $("j-pass").value, y = $("j-year").value;
     msg("");
+    if (!school) { msg(joinNote || pick("ادخل من لينك مدرستك عشان تنضم.", "Open your school's link to join.")); return; }
     if (!name || !y) { msg(t.needName); return; }
     if (!/^[a-z0-9._-]{3,30}$/.test(u)) { msg(t.badUser); return; }
     if (p.length < 8) { msg(t.weak); return; }
@@ -145,7 +170,7 @@
       if (r.error) { msg(/registered|exists/i.test(r.error.message) ? t.taken : t.netErr); return null; }
       if (!r.data.session) { msg(t.netErr); return null; }   // email confirmation must be OFF in Supabase
       var uid = r.data.user.id;
-      return sb.from("profiles").insert({ id: uid, username: u, full_name: name, role: "student", status: "pending", gender: gender,
+      return sb.from("profiles").insert({ id: uid, username: u, school_id: school.id, full_name: name, role: "student", status: "pending", gender: gender,
         church_rank: $("j-rank").value, year_id: y, phone: $("j-phone").value.trim() || null, parent_phone: $("j-parent").value.trim() || null })
         .then(function (ins) {
           if (ins.error) { msg(/duplicate|unique/i.test(ins.error.message) ? t.taken : t.netErr); return sb.auth.signOut(); }
@@ -154,7 +179,16 @@
     }).catch(function () { msg(t.netErr); }).then(function () { $("join-btn").disabled = false; });
   });
 
-  function logout() { sb.auth.signOut().then(function () { me = null; show("auth"); tab(false); }); }
+  // after a successful sign-in: load the user's school, then show home. Resolves false when the school is switched off.
+  function enter(pr) {
+    me = pr; matYear = null; enterNote = ""; ctxId = isSuper() ? lsGet("diakon-ctx") : null;
+    return loadSchool(isSuper() ? ctxId : pr.school_id).then(function () {
+      if (!isSuper() && (!school || !school.active)) { me = null; enterNote = pick("المدرسة دي متوقفة دلوقتي. كلّم الإدارة.", "This school is switched off. Contact the administration."); msg(enterNote); return false; }
+      if (isSuper() && ctxId && !school) { ctxId = null; lsSet("diakon-ctx", null); }
+      applyText(); renderHome(); show("home"); return true;
+    });
+  }
+  function logout() { sb.auth.signOut().then(function () { me = null; ctxId = null; school = null; years = []; boot(); }); }
   $("logout").onclick = logout;
   $("lang-btn").onclick = $("lang-btn2").onclick = function () { lang = lang === "ar" ? "en" : "ar"; try { localStorage.setItem("diakon-lang", lang); } catch (e) {} applyText(); };
 
@@ -164,12 +198,18 @@
     var t = X(); if (!me) return;
     $("av").textContent = (me.full_name || "?").charAt(0);
     $("hello-name").textContent = t.welcome + (me.full_name || "").split(" ").slice(0, 2).join(" ");
-    $("hello-sub").textContent = isStaff() ? t.srvPanel : (me.year_id ? t.yearLbl + yname(me.year_id) : t.noYear);
-    $("bar-sub").textContent = pick(settings.school_name_ar, settings.school_name_en) || "";
-    var tiles = [["📚", t.tMat, "mat"]];
-    if (isStaff()) tiles.push(["🙋", t.tReq, "req"], ["🧑‍🎓", t.tStudents, "students"]); else tiles.push(["🧑‍🎓", t.tMe, "me"]);
-    tiles.push(["📅", t.tAtt, "att"], ["🎤", t.tGrades, "grades"], ["🏆", t.tPoints, "points"], ["🔔", t.tNotif, "notif"], ["🛟", t.tSupport, "support"]);
-    if (isAdmin()) tiles.push(["⚙️", t.tSettings, "settings"]);
+    $("hello-sub").textContent = isSuper() ? pick("مالك المنصة", "Platform owner") : me.role === "admin" ? pick("مدير المدرسة", "School admin") : isStaff() ? t.srvPanel : (me.year_id ? t.yearLbl + yname(me.year_id) : t.noYear);
+    $("bar-sub").textContent = (isSuper() && !school ? pick("لوحة مالك المنصة", "Platform owner") : pick(settings.school_name_ar, settings.school_name_en)) || "";
+    var tiles = [];
+    if (isSuper()) tiles.push(["🏫", pick("المدارس", "Schools"), "schools"]);
+    if (isSuper() && !school) { tiles.push(["🛟", pick("رسائل الدعم", "Support inbox"), "support"], ["⚙️", pick("إعدادات المنصة", "Platform settings"), "platform"]); }
+    else {
+      tiles.push(["📚", t.tMat, "mat"]);
+      if (isStaff()) tiles.push(["🙋", t.tReq, "req"], ["🧑‍🎓", t.tStudents, "students"]); else tiles.push(["🧑‍🎓", t.tMe, "me"]);
+      tiles.push(["📅", t.tAtt, "att"], ["🎤", t.tGrades, "grades"], ["🏆", t.tPoints, "points"], ["🔔", t.tNotif, "notif"], ["🛟", t.tSupport, "support"]);
+      if (isAdmin()) tiles.push(["⚙️", t.tSettings, "settings"]);
+      if (isSuper()) tiles.push(["⚙️", pick("إعدادات المنصة", "Platform settings"), "platform"]);
+    }
     $("tiles").innerHTML = tiles.map(function (x, i) { return '<button class="tile" type="button" data-t="' + i + '"><span class="ic emo">' + x[0] + "</span><span>" + esc(x[1]) + "</span></button>"; }).join("");
     $("tiles").onclick = function (e) { var b = e.target.closest("[data-t]"); if (!b) return; go(tiles[+b.dataset.t][2]); };
   }
@@ -195,7 +235,7 @@
     var t = X(), box = $("mat-list"); box.innerHTML = "…";
     sb.from("subjects").select("*, lessons(*)").eq("year_id", yearId).order("position").then(function (r) {
       if (r.error) { box.innerHTML = '<div class="card muted">' + esc(t.netErr) + "</div>"; return; }
-      var st = isStaff(), subs = r.data || [];
+      var st = isAdmin(), subs = r.data || [];
       box.innerHTML = subs.map(function (s) {
         var ls = (s.lessons || []).sort(function (a, b) { return a.position - b.position; });
         return '<div class="card"><h3><i class="emo">' + esc(s.icon || "📘") + "</i> " + esc(pick(s.name_ar, s.name_en)) +
@@ -242,9 +282,9 @@
       '<div class="pair"><button class="btn" type="button" id="yf-ok">' + esc(pick("حفظ", "Save")) + '</button><button class="btn ghost" type="button" data-close>' + esc(pick("إلغاء", "Cancel")) + "</button></div>");
     c.onclick = function (e) {
       if (!e.target.closest("#yf-ok")) return; var a = $("yf-a").value.trim(); if (!a) return;
-      sb.from("years").insert({ name_ar: a, name_en: $("yf-e").value.trim() || a, position: years.length + 1 }).select().single().then(function (r) {
+      sb.from("years").insert({ school_id: sid(), name_ar: a, name_en: $("yf-e").value.trim() || a, position: years.length + 1 }).select().single().then(function (r) {
         if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? pick("السنة دي موجودة", "Year exists") : net()); return; }
-        closeSheet(); loadPublic().then(function () { matYear = r.data.id; openMat(); });
+        closeSheet(); loadSchool(sid()).then(function () { matYear = r.data.id; openMat(); });
       });
     };
   }
@@ -253,7 +293,7 @@
   function openReq() { show("req"); loadReq(); }
   function loadReq() {
     var t = X(), box = $("req-list"); box.innerHTML = "…";
-    sb.from("profiles").select("*").eq("status", "pending").order("created_at").then(function (r) {
+    sb.from("profiles").select("*").eq("school_id", sid()).eq("status", "pending").order("created_at").then(function (r) {
       if (r.error) { box.innerHTML = '<p class="muted">' + esc(t.netErr) + "</p>"; return; }
       var rows = r.data || [];
       box.innerHTML = rows.length ? rows.map(function (p) {
@@ -277,7 +317,7 @@
 
   function attStaff() {
     var b = page(pick("الحضور", "Attendance"), '<div class="card muted">…</div>');
-    sb.from("sessions").select("*").is("ended_at", null).order("started_at", { ascending: false }).limit(1).then(function (r) {
+    sb.from("sessions").select("*").in("year_id", years.map(function (y) { return y.id; })).is("ended_at", null).order("started_at", { ascending: false }).limit(1).then(function (r) {
       if (r.error) { b.innerHTML = '<div class="card muted">' + esc(net()) + "</div>"; return; }
       var s = (r.data || [])[0]; if (s) attLive(s); else attStart();
     });
@@ -325,7 +365,7 @@
     timers.push(setInterval(function () {
       var nt = rnd();
       sb.rpc("rotate_token", { p_session: s.id, p_token: nt }).then(function (r) {
-        if (r.error) { if (!rotWarned) { rotWarned = true; toast(pick("شغّل ملف 002_slice2.sql في Supabase", "Run 002_slice2.sql in Supabase")); } return; }
+        if (r.error) { if (!rotWarned) { rotWarned = true; toast(pick("شغّل ملف 004_schools.sql في Supabase", "Run 004_schools.sql in Supabase")); } return; }
         cur = nt; lastRot = Date.now(); drawQR();
       });
     }, 30000));
@@ -502,7 +542,7 @@
       }).join("") || esc(pick("مفيش نتائج.", "No results.")); if (rows.length > 200) $("s-list").insertAdjacentHTML("beforeend", '<p class="muted">' + esc(pick("اكتب في البحث لتضييق النتائج.", "Type in search to narrow results.")) + "</p>");
     }
     function load() {
-      var qy = sb.from("profiles").select("*").neq("status", "pending").order("full_name"); if (yid !== "all") qy = qy.eq("year_id", yid); if (!isAdmin()) qy = qy.eq("role", "student");
+      var qy = sb.from("profiles").select("*").eq("school_id", sid()).neq("status", "pending").order("full_name"); if (yid !== "all") qy = qy.eq("year_id", yid); if (!isAdmin()) qy = qy.eq("role", "student"); else qy = qy.neq("role", "super_admin");
       qy.then(function (r) { list = r.data || []; render(); });
     }
     function detail(p) {
@@ -532,7 +572,7 @@
         '<div class="field"><label for="n-b">' + esc(pick("النص", "Message")) + '</label><textarea id="n-b" rows="3"></textarea></div><button class="btn" type="button" id="n-send">' + esc(pick("إرسال", "Send")) + "</button></div>" : "") +
       '<div class="card" id="n-list">…</div>');
     function load() {
-      sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(40).then(function (r) {
+      (isStaff() ? sb.from("notifications").select("*").in("year_id", years.map(function (y) { return y.id; })) : sb.from("notifications").select("*")).order("created_at", { ascending: false }).limit(40).then(function (r) {
         var l = $("n-list"); if (!l) return;
         l.innerHTML = (r.data || []).map(function (n) {
           return '<div class="row"><div class="t"><b>' + esc(n.title) + "</b>" + (n.body ? '<span class="muted">' + esc(n.body) + "</span>" : "") + '<span class="muted">' + esc(fmtDT(n.created_at)) + (n.year_id ? " · " + esc(yname(n.year_id)) : "") + "</span></div></div>";
@@ -553,13 +593,13 @@
       '<div class="card" style="text-align:center"><div class="logo" style="width:72px;height:72px;margin:0 auto 10px"><img alt="" src="pinshti-dev-logo.png"></div><b>Pinshti Solutions &amp; Software</b>' +
       '<p class="muted" dir="ltr">' + esc(settings.dev_phone || CFG.devPhone) + '</p><div class="pair"><a class="btn" href="tel:' + esc(ph) + '">📞 ' + esc(pick("اتصال", "Call")) + '</a><a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">💬 WhatsApp</a></div></div>' +
       '<div class="card"><h3>' + esc(pick("ابعت رسالة للمطوّر", "Message the developer")) + "</h3>" + field("sp-t", pick("الموضوع", "Topic"), "") + '<div class="field"><label for="sp-m">' + esc(pick("الرسالة", "Message")) + '</label><textarea id="sp-m" rows="4"></textarea></div><button class="btn" type="button" id="sp-send">' + esc(pick("إرسال", "Send")) + "</button></div>" +
-      (isAdmin() ? '<div class="card"><h3>' + esc(pick("الرسائل الواردة", "Inbox")) + '</h3><div id="sp-list">…</div></div>' : ""));
+      (isSuper() ? '<div class="card"><h3>' + esc(pick("الرسائل الواردة", "Inbox")) + '</h3><div id="sp-list">…</div></div>' : ""));
     b.onclick = function (e) {
       if (!e.target.closest("#sp-send")) return; var m = $("sp-m").value.trim(); if (!m) return;
-      sb.from("support_messages").insert({ from_user: me.id, topic: $("sp-t").value.trim() || null, message: m }).then(function (r) { if (r.error) { toast(net()); return; } $("sp-m").value = ""; $("sp-t").value = ""; toast("✓ " + pick("اتبعتت", "Sent")); if (isAdmin()) inbox(); });
+      sb.from("support_messages").insert({ from_user: me.id, topic: $("sp-t").value.trim() || null, message: m }).then(function (r) { if (r.error) { toast(net()); return; } $("sp-m").value = ""; $("sp-t").value = ""; toast("✓ " + pick("اتبعتت", "Sent")); if (isSuper()) inbox(); });
     };
     function inbox() {
-      sb.from("support_messages").select("*, profiles:from_user(full_name,username,phone)").order("created_at", { ascending: false }).limit(30).then(function (r) {
+      sb.from("support_messages").select("*, profiles:from_user(full_name,username,phone,school_id)").order("created_at", { ascending: false }).limit(30).then(function (r) {
         var l = $("sp-list"); if (!l) return;
         l.innerHTML = (r.data || []).map(function (m) {
           var p = m.profiles || {};
@@ -567,32 +607,156 @@
         }).join("") || esc(pick("مفيش رسائل.", "No messages."));
       });
     }
-    if (isAdmin()) inbox();
+    if (isSuper()) inbox();
   };
 
-  /* ================= SETTINGS (admin) ================= */
+  /* ================= SETTINGS (school admin) ================= */
   SCR.settings = function () {
-    var s = settings;
-    var b = page(X().tSettings, '<div class="card">' + field("st-na", "اسم المدرسة بالعربي", s.school_name_ar) + field("st-ne", "School name (English)", s.school_name_en, "text", 'dir="ltr"') +
+    var s = school || {};
+    var b = page(X().tSettings, '<div class="card">' + field("st-na", "اسم المدرسة بالعربي", s.name_ar) + field("st-ne", "School name (English)", s.name_en, "text", 'dir="ltr"') +
       field("st-ta", "الوصف بالعربي", s.tagline_ar) + field("st-te", "Tagline (English)", s.tagline_en, "text", 'dir="ltr"') +
       field("st-ca", "اسم الكنيسة بالعربي", s.church_ar) + field("st-ce", "Church name (English)", s.church_en, "text", 'dir="ltr"') +
-      field("st-logo", pick("رابط اللوجو (صورة https)", "Logo URL (https image)"), s.logo_url, "url", 'dir="ltr"') + field("st-ph", pick("رقم المطوّر", "Developer phone"), s.dev_phone, "tel", 'dir="ltr"') +
+      '<div class="field"><label>' + esc(pick("لوجو المدرسة", "School logo")) + '</label><div class="logo-up"><div class="logo" id="st-prev" style="width:64px;height:64px">' + (s.logo_url ? '<img alt="" src="' + esc(s.logo_url) + '">' : CROSS) + '</div>' +
+      '<label class="btn ghost small" for="st-file">📷 ' + esc(pick("اختيار صورة", "Choose image")) + '</label><input id="st-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>' +
+      '<button class="btn ghost small" type="button" id="st-rm">🗑</button></div><input id="st-logo" type="hidden" value="' + esc(s.logo_url || "") + '"></div>' +
       field("st-late", pick("التأخير بعد (دقيقة)", "Late after (minutes)"), s.late_after_minutes == null ? 10 : s.late_after_minutes, "number", 'min="0" inputmode="numeric"') +
       '<label class="chk"><input type="checkbox" id="st-np"' + (s.notify_parent === false ? "" : " checked") + "> " + esc(pick("إشعار ولي الأمر عند الحضور", "Notify parent on check-in")) + "</label>" +
-      '<button class="btn" type="button" id="st-save">' + esc(pick("حفظ", "Save")) + "</button></div>");
+      '<button class="btn" type="button" id="st-save">' + esc(pick("حفظ", "Save")) + "</button></div>" +
+      '<div class="card"><h3>' + esc(pick("لينك المدرسة", "School link")) + '</h3><p class="muted" dir="ltr" style="word-break:break-all">' + esc(schoolLink(s.code)) + "</p>" +
+      '<div class="pair"><button class="btn ghost" type="button" id="st-copy">🔗 ' + esc(pick("نسخ", "Copy")) + '</button><a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(schoolLink(s.code)) + '">💬 ' + esc(pick("مشاركة", "Share")) + "</a></div></div>");
+    function patch(d, done) {
+      sb.from("schools").update(d).eq("id", sid()).select().maybeSingle().then(function (r) {
+        if (r.error || !r.data) { toast(net()); return; }
+        school = r.data; mergeSettings(); applyText(); if (done) done(); toast("✓");
+      });
+    }
+    function saveLogo(url) { patch({ logo_url: url }, function () { $("st-logo").value = url || ""; $("st-prev").innerHTML = url ? '<img alt="" src="' + esc(url) + '">' : CROSS; }); }
+    function resize(file) {
+      return new Promise(function (ok, bad) {
+        var img = new Image(), u = URL.createObjectURL(file);
+        img.onload = function () {
+          var m = 512, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement("canvas");
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(u); c.toBlob(function (bl) { bl ? ok(bl) : bad(); }, "image/png");
+        };
+        img.onerror = function () { bad(); }; img.src = u;
+      });
+    }
+    b.onchange = function (e) {
+      if (e.target.id !== "st-file" || !e.target.files[0]) return;
+      var f = e.target.files[0]; e.target.value = ""; toast(pick("جاري الرفع…", "Uploading…"));
+      resize(f).then(function (blob) {
+        var path = sid() + "/logo-" + Date.now() + ".png";
+        return sb.storage.from("assets").upload(path, blob, { contentType: "image/png", upsert: true }).then(function (r) {
+          if (r.error) { toast(pick("شغّل ملف 004_schools.sql في Supabase", "Run 004_schools.sql in Supabase")); return; }
+          saveLogo(sb.storage.from("assets").getPublicUrl(path).data.publicUrl);
+        });
+      }).catch(function () { toast(pick("الصورة مش مقبولة", "Image not accepted")); });
+    };
     b.onclick = function (e) {
+      if (e.target.closest("#st-rm")) { saveLogo(null); return; }
+      if (e.target.closest("#st-copy")) { copyText(schoolLink(s.code)); return; }
       if (!e.target.closest("#st-save")) return;
       var logo = $("st-logo").value.trim(); if (logo && !/^https:\/\//i.test(logo)) { toast(pick("رابط اللوجو لازم يبدأ بـ https", "Logo URL must start with https")); return; }
-      var d = { school_name_ar: $("st-na").value.trim(), school_name_en: $("st-ne").value.trim(), tagline_ar: $("st-ta").value.trim() || null, tagline_en: $("st-te").value.trim() || null,
-        church_ar: $("st-ca").value.trim() || null, church_en: $("st-ce").value.trim() || null, logo_url: logo || null, dev_phone: $("st-ph").value.trim() || null,
-        late_after_minutes: Math.max(0, parseInt($("st-late").value, 10) || 0), notify_parent: $("st-np").checked };
-      sb.from("app_settings").update(d).eq("id", 1).then(function (r) { if (r.error) { toast(net()); return; } for (var k in d) settings[k] = d[k]; applyText(); toast("✓"); });
+      var name = $("st-na").value.trim(); if (!name) { toast(pick("اكتب اسم المدرسة", "Enter the school name")); return; }
+      patch({ name_ar: name, name_en: $("st-ne").value.trim() || name, tagline_ar: $("st-ta").value.trim() || null, tagline_en: $("st-te").value.trim() || null,
+        church_ar: $("st-ca").value.trim() || null, church_en: $("st-ce").value.trim() || null, logo_url: logo || null,
+        late_after_minutes: Math.max(0, parseInt($("st-late").value, 10) || 0), notify_parent: $("st-np").checked });
+    };
+  };
+
+  function copyText(txt) {
+    var ok = function () { toast(pick("اتنسخ ✓", "Copied ✓")); };
+    var fb = function () { var t = document.createElement("textarea"); t.value = txt; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); ok(); } catch (e) { toast(txt); } document.body.removeChild(t); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, fb); else fb();
+  }
+
+  /* ================= SCHOOLS (platform owner) ================= */
+  SCR.schools = function () {
+    var list = [], admins = {};
+    var b = page(pick("المدارس", "Schools"), '<div class="card" id="sc-list">…</div><button class="btn" type="button" id="sc-add">＋ ' + esc(pick("مدرسة جديدة", "New school")) + "</button>");
+    function load() {
+      Promise.all([sb.from("schools").select("*").order("created_at"), sb.from("profiles").select("full_name,username,school_id").eq("role", "admin").eq("status", "active")]).then(function (r) {
+        if (r[0].error) { $("sc-list").textContent = net(); return; }
+        list = r[0].data || []; admins = {}; (r[1].data || []).forEach(function (a) { (admins[a.school_id] = admins[a.school_id] || []).push(a); });
+        $("sc-list").innerHTML = list.map(function (x) {
+          var ad = (admins[x.id] || []).map(function (a) { return a.full_name; }).join("، ");
+          return '<div class="row" data-sc="' + esc(x.id) + '"><div class="t"><b>' + esc(pick(x.name_ar, x.name_en)) + '</b><span class="muted" dir="ltr">?s=' + esc(x.code) + '</span><span class="muted">' + esc(ad ? pick("المدير: ", "Admin: ") + ad : pick("لسه مفيش مدير", "No admin yet")) + '</span></div><span class="pill ' + (x.active ? "ok" : "bad") + '">' + esc(x.active ? pick("شغّالة", "On") : pick("موقوفة", "Off")) + "</span></div>";
+        }).join("") || esc(pick("مفيش مدارس.", "No schools."));
+      });
+    }
+    function detail(x) {
+      var link = schoolLink(x.code), qr = "";
+      try { var q = window.qrcode(0, "M"); q.addData(link); q.make(); qr = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) {}
+      var c = openSheet("<h3>" + esc(pick(x.name_ar, x.name_en)) + '</h3><p class="muted" dir="ltr" style="word-break:break-all">' + esc(link) + "</p>" + (qr ? '<div class="qrbox" style="max-width:150px;margin:0 auto 10px">' + qr + "</div>" : "") +
+        '<div class="pair"><button class="btn ghost" type="button" id="sd-copy">🔗 ' + esc(pick("نسخ اللينك", "Copy link")) + '</button><a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(link) + '">💬 ' + esc(pick("مشاركة", "Share")) + "</a></div>" +
+        field("sd-admin", pick("تعيين مدير (اسم المستخدم)", "Assign admin (username)"), "", "text", 'dir="ltr" autocapitalize="none" placeholder="username"') +
+        '<button class="btn ghost" type="button" id="sd-setadm">' + esc(pick("تعيين كمدير", "Make admin")) + "</button>" +
+        '<div class="pair"><button class="btn" type="button" id="sd-enter">' + esc(pick("دخول المدرسة", "Enter school")) + '</button><button class="btn ghost" type="button" id="sd-toggle">' + esc(x.active ? pick("إيقاف المدرسة", "Switch off") : pick("تشغيل المدرسة", "Switch on")) + "</button></div>" +
+        '<button class="btn ghost" type="button" data-close>' + esc(pick("إغلاق", "Close")) + "</button>");
+      c.onclick = function (e) {
+        if (e.target.closest("#sd-copy")) return copyText(link);
+        if (e.target.closest("#sd-enter")) { closeSheet(); ctxId = x.id; matYear = null; lsSet("diakon-ctx", x.id); loadSchool(x.id).then(function () { applyText(); renderHome(); show("home"); toast(pick("دخلت: ", "Entered: ") + pick(x.name_ar, x.name_en)); }); return; }
+        if (e.target.closest("#sd-toggle")) { sb.from("schools").update({ active: !x.active }).eq("id", x.id).then(function (r) { if (r.error) { toast(net()); return; } closeSheet(); toast("✓"); load(); }); return; }
+        if (e.target.closest("#sd-setadm")) {
+          var u = $("sd-admin").value.trim().toLowerCase(); if (!u) return;
+          sb.from("profiles").update({ role: "admin", status: "active" }).eq("username", u).eq("school_id", x.id).select().then(function (r) {
+            if (r.error) { toast(net()); return; }
+            if (!r.data || !r.data.length) { toast(pick("مفيش مستخدم بالاسم ده في المدرسة دي. لازم يسجّل من لينك المدرسة الأول.", "No such user in this school. They must join from the school link first.")); return; }
+            closeSheet(); toast("✓ " + pick("اتعيّن مدير", "Admin assigned")); load();
+          });
+        }
+      };
+    }
+    function add() {
+      var c = openSheet("<h3>" + esc(pick("مدرسة جديدة", "New school")) + "</h3>" + field("ns-n", "اسم المدرسة بالعربي", "") + field("ns-e", "School name (English)", "", "text", 'dir="ltr"') +
+        field("ns-c", pick("كود المدرسة (في اللينك)", "School code (in the link)"), "", "text", 'dir="ltr" autocapitalize="none" placeholder="st-mark-1"') +
+        '<p class="muted" style="margin-top:0">' + esc(pick("حروف إنجليزية صغيرة وأرقام وشرطة، من ٢ لـ ٣٠. هيتعمل لها ٣ سنين دراسية جاهزين.", "Lowercase letters, digits, dash; 2 to 30. Three starter years are created.")) + "</p>" +
+        '<div class="pair"><button class="btn" type="button" id="ns-ok">' + esc(pick("إنشاء", "Create")) + '</button><button class="btn ghost" type="button" data-close>' + esc(pick("إلغاء", "Cancel")) + "</button></div>");
+      c.onclick = function (e) {
+        if (!e.target.closest("#ns-ok")) return;
+        var n = $("ns-n").value.trim(), code = $("ns-c").value.trim().toLowerCase();
+        if (!n) { toast(pick("اكتب اسم المدرسة", "Enter the school name")); return; }
+        if (!/^[a-z0-9-]{2,30}$/.test(code)) { toast(pick("الكود حروف إنجليزية صغيرة وأرقام وشرطة (٢ إلى ٣٠)", "Code: lowercase letters, digits, dash (2-30)")); return; }
+        sb.rpc("create_school", { p_code: code, p_name_ar: n, p_name_en: $("ns-e").value.trim(), p_with_years: true }).then(function (r) {
+          if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? pick("الكود ده مستخدم", "Code already used") : net()); return; }
+          closeSheet(); toast("✓ " + pick("اتعملت المدرسة", "School created")); load();
+        });
+      };
+    }
+    b.onclick = function (e) {
+      if (e.target.closest("#sc-add")) return add();
+      var r = e.target.closest("[data-sc]"); if (!r) return; var x = list.filter(function (y) { return y.id === r.dataset.sc; })[0]; if (x) detail(x);
+    };
+    load();
+  };
+
+  /* ================= PLATFORM SETTINGS (platform owner) ================= */
+  SCR.platform = function () {
+    var b = page(pick("إعدادات المنصة", "Platform settings"), '<div class="card"><h3>' + esc(pick("بيانات المطوّر (بتظهر في كل المدارس)", "Developer details (shown in every school)")) + "</h3>" +
+      field("pf-ph", pick("رقم المطوّر", "Developer phone"), dev.dev_phone, "tel", 'dir="ltr"') + '<button class="btn" type="button" id="pf-save">' + esc(pick("حفظ", "Save")) + "</button></div>");
+    b.onclick = function (e) {
+      if (!e.target.closest("#pf-save")) return; var v = $("pf-ph").value.trim() || null;
+      sb.from("app_settings").update({ dev_phone: v }).eq("id", 1).then(function (r) { if (r.error) { toast(net()); return; } dev.dev_phone = v; mergeSettings(); applyText(); toast("✓"); });
     };
   };
 
   /* ---------- boot ---------- */
-  show("loading");
-  loadPublic().then(function () { applyText(); return loadProfile(); }).then(function (pr) {
-    if (pr && pr.status === "active") { me = pr; renderHome(); show("home"); } else { if (pr) sb.auth.signOut(); show("auth"); }
-  }).catch(function () { applyText(); show("auth"); });
+  function boot() {
+    show("loading");
+    var m = /[?&]s=([A-Za-z0-9-]{2,30})/.exec(location.search);
+    schoolCode = m ? m[1].toLowerCase() : lsGet("diakon-school");
+    if (m) lsSet("diakon-school", schoolCode);
+    school = null; years = []; joinNote = "";
+    return loadPublic().then(function () { applyText(); return loadProfile(); }).then(function (pr) {
+      if (pr && pr.status === "active") return enter(pr).then(function (ok) { if (!ok) { sb.auth.signOut(); toAuth(enterNote); } });
+      if (pr) sb.auth.signOut();
+      toAuth();
+    }).catch(function () { applyText(); toAuth(); });
+  }
+  function toAuth(note) {
+    var hasSchool = !!school; $("t-join").style.display = hasSchool ? "" : "none"; show("auth"); tab(false);
+    if (note) msg(note, false); else if (!hasSchool) msg(joinNote || pick("للانضمام لمدرسة افتح لينك المدرسة اللي أخدته من الإدارة.", "To join a school, open the school link you got from the administration."), false);
+  }
+  boot();
 })();
