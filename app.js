@@ -325,7 +325,7 @@
   function attStart() {
     var b = page(pick("الحضور", "Attendance"),
       '<div class="card"><h3>' + esc(pick("بدء حصة جديدة", "Start a new session")) + '</h3><div class="field"><label for="at-year">' + esc(X().year) + '</label><select id="at-year">' + yearOpts(me.year_id || (years[0] && years[0].id)) + '</select></div>' +
-      '<p class="muted">' + esc(pick("هيظهر كود QR بيتغيّر كل ٣٠ ثانية، والطالب يمسحه من تطبيقه.", "A QR code that changes every 30 s will appear; students scan it from their app.")) + '</p>' +
+      '<p class="muted">' + esc(pick("هيظهر كود QR بيتغيّر كل ١٥ ثانية، والطالب يمسحه من تطبيقه.", "A QR code that changes every 15 s will appear; students scan it from their app.")) + '</p>' +
       '<button class="btn" type="button" id="at-open">' + esc(pick("بدء الحصة", "Start session")) + "</button></div>");
     b.onclick = function (e) {
       if (!e.target.closest("#at-open")) return; var yid = $("at-year").value; if (!yid) return;
@@ -359,7 +359,7 @@
     drawQR();
     sb.from("profiles").select("id,full_name").eq("year_id", s.year_id).eq("role", "student").eq("status", "active").order("full_name").then(function (r) { students = r.data || []; pollAtt(); });
     timers.push(setInterval(function () {
-      var left = 30 - Math.floor((Date.now() - lastRot) / 1000); if (left < 0) left = 0;
+      var left = 15 - Math.floor((Date.now() - lastRot) / 1000); if (left < 0) left = 0;
       $("qr-left").textContent = pick("الكود يتغيّر بعد ", "Code changes in ") + left + pick(" ث", " s");
     }, 1000));
     timers.push(setInterval(function () {
@@ -368,7 +368,7 @@
         if (r.error) { if (!rotWarned) { rotWarned = true; toast(pick("شغّل ملف 004_schools.sql في Supabase", "Run 004_schools.sql in Supabase")); } return; }
         cur = nt; lastRot = Date.now(); drawQR();
       });
-    }, 30000));
+    }, 15000));
     timers.push(setInterval(pollAtt, 4000));
     b.onclick = function (e) {
       var row = e.target.closest("[data-st]");
