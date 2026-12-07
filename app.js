@@ -77,7 +77,7 @@
   function clearTimers() { timers.forEach(function (t) { clearInterval(t); }); timers = []; }
   function stopCam() { if (scanTimer) { clearInterval(scanTimer); scanTimer = null; } if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; } }
   function toast(m) { var t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("show"); }, 2400); }
-  function show(v) { clearTimers(); stopCam(); document.querySelectorAll(".view").forEach(function (s) { s.hidden = s.id !== "v-" + v; }); var el = $("v-" + v); if (el) el.scrollTop = 0; }
+  function show(v) { clearTimers(); stopCam(); document.querySelectorAll("input[data-eye]").forEach(function (i) { i.type = "password"; var e = i.nextSibling; if (e && e.className === "pw-eye") e.textContent = "👁"; }); document.querySelectorAll(".view").forEach(function (s) { s.hidden = s.id !== "v-" + v; }); var el = $("v-" + v); if (el) el.scrollTop = 0; }
   function msg(text, ok) { var m = $("msg"); if (!text) { m.hidden = true; return; } m.textContent = text; m.className = "alert " + (ok ? "ok" : "warn"); m.hidden = false; }
   function rnd() { var a = new Uint8Array(12); (window.crypto || window.msCrypto).getRandomValues(a); return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
   function isoDate(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
@@ -103,6 +103,7 @@
   function field(id, label, val, type, extra) { return '<div class="field"><label for="' + id + '">' + esc(label) + '</label><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(val == null ? "" : val) + '" ' + (extra || "") + "></div>"; }
 
   function applyText() {
+    var jl = $("j-photo-l"); if (jl) jl.textContent = pick("الصورة الشخصية", "Profile photo");
     var t = X(), d = document.documentElement;
     d.setAttribute("dir", lang === "ar" ? "rtl" : "ltr"); d.setAttribute("lang", lang);
     document.querySelectorAll("[data-i]").forEach(function (e) { var v = t[e.dataset.i]; if (typeof v === "string") e.textContent = v; });
@@ -177,30 +178,52 @@
         if (!pr) { msg(t.badLogin); return sb.auth.signOut(); }
         if (pr.status === "pending") { msg(t.pendingLogin); return sb.auth.signOut(); }
         if (pr.status === "rejected") { msg(t.rejected); return sb.auth.signOut(); }
-        $("l-pass").value = ""; return enter(pr).then(function (ok) { if (!ok) return sb.auth.signOut(); });
+        $("l-pass").value = ""; var bo = bioGet(); if (bo && bo.uid !== pr.id) bioClear(); return enter(pr).then(function (ok) { if (!ok) return sb.auth.signOut(); });
       });
     }).catch(function () { msg(t.netErr); }).then(function () { $("login-btn").disabled = false; });
   });
 
   $("join-form").addEventListener("submit", function (e) {
     e.preventDefault(); var t = X(), name = $("j-name").value.trim(), u = $("j-user").value.trim().toLowerCase(), p = $("j-pass").value, y = $("j-year").value;
+    var phone = $("j-phone").value.trim(), parent = $("j-parent").value.trim(), photo = $("j-photo").files && $("j-photo").files[0];
     msg("");
     if (!school) { msg(joinNote || pick("ادخل من لينك مدرستك عشان تنضم.", "Open your school's link to join.")); return; }
-    if (!name || !y) { msg(t.needName); return; }
+    if (!name || !y || !$("j-rank").value || !phone || !parent) { msg(pick("كل البيانات مطلوبة. كمّل الاسم والرتبة والسنة والموبايل وموبايل ولي الأمر.", "All fields are required.")); return; }
+    if (!photo) { msg(pick("الصورة الشخصية مطلوبة.", "A profile photo is required.")); return; }
     if (!/^[a-z0-9._-]{3,30}$/.test(u)) { msg(t.badUser); return; }
     if (p.length < 8) { msg(t.weak); return; }
     $("join-btn").disabled = true;
-    sb.auth.signUp({ email: toEmail(u), password: p }).then(function (r) {
-      if (r.error) { msg(/registered|exists/i.test(r.error.message) ? t.taken : t.netErr); return null; }
-      if (!r.data.session) { msg(t.netErr); return null; }   // email confirmation must be OFF in Supabase
-      var uid = r.data.user.id;
-      return sb.from("profiles").insert({ id: uid, username: u, school_id: school.id, full_name: name, role: "student", status: "pending", gender: gender,
-        church_rank: $("j-rank").value, year_id: y, phone: $("j-phone").value.trim() || null, parent_phone: $("j-parent").value.trim() || null })
-        .then(function (ins) {
-          if (ins.error) { msg(/duplicate|unique/i.test(ins.error.message) ? t.taken : t.netErr); return sb.auth.signOut(); }
-          return sb.auth.signOut().then(function () { tab(false); $("join-form").reset(); msg(t.pendingSent, true); });
+    var uid = null;
+    resizeImg(photo, 320, "image/jpeg", 0.85).catch(function () { throw new Error("photo"); }).then(function (blob) {
+      return sb.auth.signUp({ email: toEmail(u), password: p }).then(function (r) {
+        if (!r.error) { if (!r.data.session) throw new Error("net"); uid = r.data.user.id; return blob; }
+        if (!/registered|exists/i.test(r.error.message)) throw new Error("net");
+        // a previous try may have stopped half way: sign in again and continue if there is still no profile
+        return sb.auth.signInWithPassword({ email: toEmail(u), password: p }).then(function (s) {
+          if (s.error || !s.data.user) throw new Error("taken"); uid = s.data.user.id;
+          return sb.from("profiles").select("id").eq("id", uid).maybeSingle().then(function (q) { if (q.data) throw new Error("taken"); return blob; });
         });
-    }).catch(function () { msg(t.netErr); }).then(function () { $("join-btn").disabled = false; });
+      });
+    }).then(function (blob) {
+      return sb.storage.from("assets").upload("avatars/" + uid + "/signup.jpg", blob, { contentType: "image/jpeg", upsert: false }).then(function (up) {
+        if (up.error && !/exists|duplicate/i.test(up.error.message || "")) throw new Error("upload");
+        var url = sb.storage.from("assets").getPublicUrl("avatars/" + uid + "/signup.jpg").data.publicUrl;
+        return sb.from("profiles").insert({ id: uid, username: u, school_id: school.id, full_name: name, role: "student", status: "pending", gender: gender,
+          church_rank: $("j-rank").value, year_id: y, phone: phone, parent_phone: parent, photo_url: url });
+      });
+    }).then(function (ins) {
+      if (ins.error) throw new Error(/duplicate|unique/i.test(ins.error.message) ? "taken" : "net");
+      return sb.auth.signOut().then(function () { tab(false); $("join-form").reset(); $("j-prev").hidden = true; msg(t.pendingSent, true); });
+    }).catch(function (er) {
+      var k = er && er.message;
+      msg(k === "taken" ? t.taken : k === "photo" ? pick("الصورة مش مقروءة. اختار صورة تانية.", "Could not read the photo. Pick another one.") : k === "upload" ? pick("فشل رفع الصورة. جرّب تاني (من غير ما تغيّر اسم المستخدم).", "Photo upload failed. Try again.") : t.netErr);
+      if (k === "taken") return sb.auth.signOut();
+    }).then(function () { $("join-btn").disabled = false; });
+  });
+
+  $("j-photo").addEventListener("change", function () {
+    var f = this.files && this.files[0], im = $("j-prev"); if (!f) { im.hidden = true; return; }
+    resizeImg(f, 320, "image/jpeg", 0.85).then(function (bl) { im.src = URL.createObjectURL(bl); im.hidden = false; }).catch(function () { im.hidden = true; });
   });
 
   // after a successful sign-in: load the user's school, then show home. Resolves false when the school is switched off.
@@ -209,10 +232,10 @@
     return loadSchool(isSuper() ? ctxId : pr.school_id).then(function () {
       if (!isSuper() && (!school || !school.active)) { me = null; enterNote = pick("المدرسة دي متوقفة دلوقتي. كلّم الإدارة.", "This school is switched off. Contact the administration."); msg(enterNote); return false; }
       if (isSuper() && ctxId && !school) { ctxId = null; lsSet("diakon-ctx", null); }
-      applyText(); renderHome(); show("home"); return true;
+      applyText(); renderHome(); loadTicker(); show("home"); return true;
     });
   }
-  function logout() { sb.auth.signOut().then(function () { me = null; ctxId = null; school = null; years = []; boot(); }); }
+  function logout() { bioClear(); (pushSupported() && isAdmin() ? pushOff().catch(function () {}) : Promise.resolve()).then(function () { return sb.auth.signOut(); }).then(function () { me = null; ctxId = null; school = null; years = []; boot(); }); }
   $("logout").onclick = logout;
   $("lang-btn").onclick = $("lang-btn2").onclick = function () { lang = lang === "ar" ? "en" : "ar"; try { localStorage.setItem("diakon-lang", lang); } catch (e) {} applyText(); };
   /* theme: night (default) or cream, remembered on this device */
@@ -277,10 +300,10 @@
     if (isSuper() && !school) { tiles.push(["🛟", pick("رسائل الدعم", "Support inbox"), "support"], ["⚙️", pick("إعدادات المنصة", "Platform settings"), "platform"]); }
     else {
       tiles.push(["📚", t.tMat, "mat"]);
-      if (isStaff()) tiles.push(["🙋", t.tReq, "req"], ["🧑‍🎓", t.tStudents, "students"]); else tiles.push(["🧑‍🎓", t.tMe, "me"]);
+      if (isStaff()) tiles.push(["🙋", t.tReq, "req"], ["🧑‍🎓", t.tStudents, "students"], ["👤", t.tMe, "me"]); else tiles.push(["🧑‍🎓", t.tMe, "me"]);
       tiles.push(["📅", t.tAtt, "att"], ["🎤", t.tGrades, "grades"], ["🏆", t.tPoints, "points"], ["🔔", t.tNotif, "notif"], ["🛟", t.tSupport, "support"]);
       if (me.role === "student") tiles.push(["🎓", pick("طلب ترقية", "Promotion request"), "promo"]);
-      if (isAdmin()) tiles.push(["⚙️", t.tSettings, "settings"], ["📊", pick("التقارير", "Reports"), "reports"], ["🎓", pick("طلبات الترقية", "Promotion requests"), "promoreq"], ["📜", pick("سجل التعديلات", "Change log"), "audit"]);
+      if (isAdmin()) tiles.push(["⚙️", t.tSettings, "settings"], ["📊", pick("التقارير", "Reports"), "reports"], ["🎓", pick("طلبات الترقية", "Promotion requests"), "promoreq"], ["📜", pick("سجل التعديلات", "Change log"), "audit"], ["📢", pick("الشريط العلوي", "Top ticker"), "ticker"]);
       if (isSuper()) tiles.push(["⚙️", pick("إعدادات المنصة", "Platform settings"), "platform"]);
     }
     $("tiles").innerHTML = tiles.map(function (x, i) { return '<button class="tile" type="button" data-t="' + i + '"><span class="ic emo">' + x[0] + "</span><span>" + esc(x[1]) + "</span></button>"; }).join("");
@@ -600,6 +623,72 @@
         sb.auth.updateUser({ password: p }).then(function (r) { toast(r.error ? net(r.error) : "✓"); $("m-pw").value = ""; });
       }
     };
+    /* v9.3: fingerprint / face / pattern lock card */
+    bioSupported().then(function (sup) {
+      if (!sup || !b.isConnected) return;
+      var card = document.createElement("div"); card.className = "card";
+      function draw() {
+        var on = !!bioFor(me.id);
+        card.innerHTML = "<h3>🔒 " + esc(pick("الدخول بالبصمة / الوجه / الباترن", "Fingerprint / face / pattern lock")) + '</h3><p class="muted" style="margin:0">' + esc(pick("قفل سريع على هذا الجهاز فقط. بعد ٣٠ دقيقة خمول للمشرفين لازم كلمة السر.", "A quick lock on this device only. Staff need the password after 30 minutes idle.")) + '</p><button class="btn' + (on ? " ghost" : "") + '" type="button" id="m-bio">' + esc(on ? pick("إيقاف", "Turn off") : pick("تفعيل", "Turn on")) + "</button>";
+        card.querySelector("#m-bio").onclick = function () {
+          if (bioFor(me.id)) { bioClear(); toast("✓"); draw(); return; }
+          bioEnroll(me.id).then(function () { toast("✓"); draw(); }, function () { toast(pick("ما اتفعّلتش. تأكد إن قفل الشاشة شغال على جهازك.", "Not enabled. Make sure a screen lock is set on your device.")); });
+        };
+      }
+      draw(); (b.querySelector(".pad") || b).appendChild(card);
+    });
+    /* v9.5: phone alerts card (admins only) */
+    if (isAdmin() && pushSupported()) {
+      var pc = document.createElement("div"); pc.className = "card"; (b.querySelector(".pad") || b).appendChild(pc);
+      var drawP = function () {
+        pushCurrent().then(function (s) {
+          var on = !!s && Notification.permission === "granted";
+          pc.innerHTML = "<h3>🔔 " + esc(pick("تنبيهات الموبايل", "Phone alerts")) + '</h3><p class="muted" style="margin:0">' + esc(pick("يوصلك إشعار على هذا الجهاز لما يوصل طلب انضمام أو ترقية. على الآيفون لازم تضيف التطبيق للشاشة الرئيسية الأول.", "Get a notification on this device for new join or promotion requests. On iPhone, add the app to the Home Screen first.")) + '</p><button class="btn' + (on ? " ghost" : "") + '" type="button" id="m-push">' + esc(on ? pick("إيقاف", "Turn off") : pick("تفعيل", "Turn on")) + "</button>";
+          pc.querySelector("#m-push").onclick = function () {
+            (on ? pushOff() : pushEnable()).then(function () { toast("✓"); drawP(); }, function (e) {
+              toast(e && e.message === "denied" ? pick("الإشعارات مرفوضة. اسمح بيها من إعدادات المتصفح.", "Notifications are blocked. Allow them in browser settings.") : net(e));
+              drawP();
+            });
+          };
+        });
+      };
+      drawP();
+    }
+  };
+
+  /* ================= TICKER (admin feeds the top bar with news / verses) ================= */
+  SCR.ticker = function () {
+    var sid = tickerSchoolId(), items = [];
+    if (!sid) { page(pick("الشريط العلوي", "Top ticker"), '<div class="card"><p class="muted">' + esc(pick("اختار مدرسة الأول من شاشة المدارس.", "Pick a school first from the schools screen.")) + "</p></div>"); return; }
+    var b = page(pick("الشريط العلوي", "Top ticker"),
+      '<div class="card"><h3>' + esc(pick("إضافة", "Add")) + '</h3><div class="field"><label for="tk-kind">' + esc(pick("النوع", "Type")) + '</label><select id="tk-kind"><option value="news">' + esc(pick("📰 خبر", "📰 News")) + '</option><option value="verse">' + esc(pick("📖 آية", "📖 Verse")) + '</option></select></div>' +
+      '<div class="field"><label for="tk-body">' + esc(pick("النص (حتى ٢٠٠ حرف)", "Text (up to 200 characters)")) + '</label><input id="tk-body" type="text" maxlength="200" autocomplete="off"></div><button class="btn" type="button" id="tk-add">' + esc(pick("إضافة للشريط", "Add to ticker")) + '</button></div><div class="card" id="tk-list"></div>');
+    function draw() {
+      $("tk-list").innerHTML = items.length ? items.map(function (x) {
+        return '<div class="row"><div class="t"><b>' + (x.kind === "verse" ? "📖 " : "📰 ") + esc(x.body) + '</b><span class="muted">' + esc(x.active ? pick("ظاهر", "Showing") : pick("مخفي", "Hidden")) + '</span></div><div class="acts"><button class="mini-btn" type="button" data-tg="' + esc(x.id) + '">' + (x.active ? "🙈" : "👁") + '</button><button class="mini-btn" type="button" data-del="' + esc(x.id) + '">🗑</button></div></div>';
+      }).join("") : '<p class="muted">' + esc(pick("مفيش حاجة في الشريط لسه.", "Nothing in the ticker yet.")) + "</p>";
+    }
+    function load() {
+      sb.from("ticker_items").select("id,kind,body,active").eq("school_id", sid).order("created_at", { ascending: true }).then(function (r) {
+        if (r.error) { toast(net(r.error)); return; } items = r.data || []; draw();
+      });
+    }
+    b.onclick = function (e) {
+      if (e.target.closest("#tk-add")) {
+        var body = $("tk-body").value.trim(); if (!body) return;
+        sb.from("ticker_items").insert({ school_id: sid, kind: $("tk-kind").value, body: body.slice(0, 200) }).then(function (r) {
+          if (r.error) { toast(net(r.error)); return; } $("tk-body").value = ""; toast("✓"); load(); loadTicker();
+        });
+        return;
+      }
+      var tg = e.target.closest("[data-tg]"), dl = e.target.closest("[data-del]");
+      if (tg) {
+        var it = items.filter(function (x) { return x.id === tg.getAttribute("data-tg"); })[0]; if (!it) return;
+        sb.from("ticker_items").update({ active: !it.active }).eq("id", it.id).then(function (r) { if (r.error) { toast(net(r.error)); return; } load(); loadTicker(); });
+      }
+      if (dl) { var id = dl.getAttribute("data-del"); confirmSheet(pick("حذف العنصر ده؟", "Delete this item?"), function () { sb.from("ticker_items").delete().eq("id", id).then(function (r) { if (r.error) { toast(net(r.error)); return; } load(); loadTicker(); }); }); }
+    };
+    load();
   };
 
   /* ================= STUDENTS (staff) ================= */
@@ -1091,6 +1180,111 @@
     };
   };
 
+  /* ---------- v9.4: top ticker: clock, Gregorian + Coptic date, news / verses set by the admin ---------- */
+  var COPT_AR = ["توت", "بابه", "هاتور", "كيهك", "طوبه", "أمشير", "برمهات", "برمودة", "بشنس", "بؤونة", "أبيب", "مسرى", "النسيء"];
+  var COPT_EN = ["Thout", "Paopi", "Hathor", "Koiak", "Tobi", "Meshir", "Paremhat", "Paremoude", "Pashons", "Paoni", "Epip", "Mesori", "Nasie"];
+  function copticDate(d) {
+    var fixed = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) + 719163;
+    var y = Math.floor((4 * (fixed - 103605) + 1463) / 1461);
+    var start = function (yy, m) { return 103605 - 1 + 365 * (yy - 1) + Math.floor(yy / 4) + 30 * (m - 1) + 1; };
+    var m = Math.floor((fixed - start(y, 1)) / 30) + 1; if (m > 13) m = 13;
+    return { y: y, m: m, d: fixed - start(y, m) + 1 };
+  }
+  function tickClock() {
+    var el = $("tk-time"); if (!el) return;
+    var d = new Date(), c = copticDate(d), ar = pick("ar", "en") === "ar";
+    el.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    try { $("tk-greg").textContent = d.toLocaleDateString(ar ? "ar-EG" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); } catch (e) { $("tk-greg").textContent = d.toDateString(); }
+    $("tk-copt").textContent = (ar ? "🗓 " : "") + c.d + " " + (ar ? COPT_AR : COPT_EN)[c.m - 1] + " " + c.y + (ar ? " ش" : " AM");
+  }
+  function tickerSchoolId() { return me ? (isSuper() ? ctxId : me.school_id) : null; }
+  function loadTicker() {
+    var tk = $("ticker"), mq = $("tk-mq"), tr = $("tk-track"); if (!tk) return;
+    tk.hidden = !me; tickClock(); mq.hidden = true; tr.textContent = "";
+    var sid = tickerSchoolId(); if (!sid) return;
+    sb.from("ticker_items").select("kind,body").eq("school_id", sid).eq("active", true).order("created_at", { ascending: true }).limit(30).then(function (r) {
+      if (r.error || !r.data || !r.data.length) return;
+      r.data.forEach(function (it, i) {
+        if (i) { var s = document.createElement("i"); s.textContent = "✦"; tr.appendChild(s); }
+        var sp = document.createElement("span"); sp.textContent = (it.kind === "verse" ? "📖 " : "📰 ") + it.body; tr.appendChild(sp);
+      });
+      var n = tr.textContent.length; tr.style.setProperty("--tk-dur", Math.max(20, Math.round(n * 0.32)) + "s");
+      mq.hidden = false;
+    }, function () {});
+  }
+  setInterval(tickClock, 20000);
+
+  /* ---------- v9.3: device lock with fingerprint / face / pattern (WebAuthn, convenience lock only) ---------- */
+  var BIO_KEY = "diakon-bio";
+  function bioSupported() {
+    if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) return Promise.resolve(false);
+    try { return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (v) { return !!v; }, function () { return false; }); } catch (e) { return Promise.resolve(false); }
+  }
+  function bioRnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function b64(buf) { var s = "", a = new Uint8Array(buf); for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); }
+  function unb64(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function bioGet() { try { return JSON.parse(lsGet(BIO_KEY) || "null"); } catch (e) { return null; } }
+  function bioFor(uid) { var o = bioGet(); return o && o.uid === uid && o.cid ? o : null; }
+  function bioClear() { lsSet(BIO_KEY, null); }
+  function bioEnroll(uid) {
+    return navigator.credentials.create({ publicKey: {
+      challenge: bioRnd(32), rp: { name: "Diakon", id: location.hostname },
+      user: { id: bioRnd(16), name: "diakon", displayName: "Diakon" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+      timeout: 60000, attestation: "none" } }).then(function (c) {
+      if (!c || !c.rawId) throw new Error("no credential");
+      lsSet(BIO_KEY, JSON.stringify({ uid: uid, cid: b64(c.rawId) }));
+    });
+  }
+  function bioVerify(o) {
+    return navigator.credentials.get({ publicKey: {
+      challenge: bioRnd(32), rpId: location.hostname, userVerification: "required", timeout: 60000,
+      allowCredentials: [{ type: "public-key", id: unb64(o.cid), transports: ["internal"] }] } }).then(function (c) {
+      return !!(c && c.rawId && b64(c.rawId) === o.cid);
+    }, function () { return false; });
+  }
+  /* asks for the lock; resolves true when passed, false when the user chose the password instead */
+  function bioGate(o) {
+    return new Promise(function (resolve) {
+      function ask() {
+        bioVerify(o).then(function (ok) {
+          if (ok) { closeSheet(); resolve(true); return; }
+          var c = openSheet('<h3 style="text-align:center">🔒 ' + esc(pick("التطبيق مقفول", "App locked")) + '</h3><button class="btn" type="button" id="bio-retry">' + esc(pick("فتح بالبصمة / الوجه / الباترن", "Unlock with fingerprint / face / pattern")) + '</button><button class="btn ghost" type="button" id="bio-pw">' + esc(pick("الدخول بكلمة السر", "Use password")) + "</button>");
+          c.onclick = function (e) {
+            if (e.target.closest("#bio-retry")) ask();
+            if (e.target.closest("#bio-pw")) { closeSheet(); resolve(false); }
+          };
+        });
+      }
+      ask();
+    });
+  }
+
+  /* ---------- v9.5: phone alerts for admins (Web Push). Needs supabase/012_push.sql + the notify-join function ---------- */
+  function pushKey() { return (window.DIAKON && window.DIAKON.vapidKey) || ""; }
+  function pushSupported() { return !!(pushKey() && window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window); }
+  function pushKeyBytes(s) { var p = s.replace(/-/g, "+").replace(/_/g, "/"); while (p.length % 4) p += "="; var b = atob(p), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function pushCurrent() { return navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.pushManager.getSubscription() : null; }); }
+  function pushEnable() {
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") throw new Error("denied");
+      return navigator.serviceWorker.register("sw.js");
+    }).then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes(pushKey()) }); });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return sb.rpc("save_push", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    }).then(function (r) { if (r && r.error) throw r.error; });
+  }
+  function pushOff() {
+    return pushCurrent().then(function (s) {
+      if (!s) return;
+      var ep = s.endpoint;
+      return Promise.resolve(sb.rpc("remove_push", { p_endpoint: ep })).then(function () { return s.unsubscribe(); });
+    });
+  }
+
   /* ---------- auto sign-out for staff after 30 minutes without use (v8) ---------- */
   var IDLE_MS = 30 * 60 * 1000, lastTouch = 0, idleNote = "";
   function touch(force) {
@@ -1120,6 +1314,12 @@
         idleNote = pick("اتعملك خروج تلقائي عشان الحساب فضل مفتوح ٣٠ دقيقة من غير استخدام. ادخل تاني.", "You were signed out after 30 minutes without use. Sign in again.");
         return sb.auth.signOut().then(function () { toAuth(); });
       }
+      if (pr && pr.status === "active" && bioFor(pr.id)) {
+        return bioSupported().then(function (sup) { return sup ? bioGate(bioFor(pr.id)) : false; }).then(function (pass) {
+          if (pass) return enter(pr).then(function (ok) { if (!ok) { sb.auth.signOut(); toAuth(enterNote); } });
+          return sb.auth.signOut().then(function () { toAuth(); });
+        });
+      }
       if (pr && pr.status === "active") return enter(pr).then(function (ok) { if (!ok) { sb.auth.signOut(); toAuth(enterNote); } });
       if (pr) sb.auth.signOut();
       toAuth();
@@ -1130,5 +1330,22 @@
     if (!note && idleNote) { note = idleNote; idleNote = ""; }
     if (note) msg(note, false); else if (!hasSchool) msg(joinNote || pick("للانضمام لمدرسة افتح لينك المدرسة اللي أخدته من الإدارة.", "To join a school, open the school link you got from the administration."), false);
   }
+  /* v9.2: show/hide password eye on every password field */
+  function addEyes() {
+    var list = document.querySelectorAll('input[type="password"]:not([data-eye])');
+    for (var i = 0; i < list.length; i++) {
+      (function (inp) {
+        inp.setAttribute("data-eye", "1");
+        var w = document.createElement("span"); w.className = "pw-wrap";
+        inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+        var b = document.createElement("button"); b.type = "button"; b.className = "pw-eye"; b.textContent = "👁";
+        b.setAttribute("aria-label", pick("إظهار كلمة السر", "Show password"));
+        b.onclick = function () { var on = inp.type === "password"; inp.type = on ? "text" : "password"; b.textContent = on ? "🙈" : "👁"; b.setAttribute("aria-pressed", on ? "true" : "false"); };
+        w.appendChild(b);
+      })(list[i]);
+    }
+  }
+  addEyes();
+  new MutationObserver(addEyes).observe(document.body, { childList: true, subtree: true });
   boot();
 })();

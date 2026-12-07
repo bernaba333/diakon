@@ -360,6 +360,22 @@ a{color:#ffd23f}
 .view>.pad{width:100%;max-width:var(--col);margin-inline:auto;padding:20px var(--gut) 32px;gap:16px;box-sizing:border-box}
 @supports (padding:max(1px,env(safe-area-inset-left))){.view>.pad{padding-inline:max(var(--gut),env(safe-area-inset-left),env(safe-area-inset-right))}}
 #v-auth{padding:20px var(--gut) 28px}
+.pw-wrap{position:relative;display:block;width:100%}.pw-wrap input{width:100%;padding-inline-end:46px!important}.pw-eye{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:none;font-size:18px;cursor:pointer;padding:0;line-height:1}
+/* v9.4: top ticker (clock, dates, news / verses) */
+.ticker{flex:none;position:relative;z-index:7;margin:8px max(12px,env(safe-area-inset-left)) 0;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#1a2350,#2c3a7a);color:#fff8e6;border:1.5px solid #c99a2e;box-shadow:0 6px 16px -8px rgba(0,0,0,.5)}
+.tk-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:6px 12px;font-size:12.5px}
+.tk-top b{font-size:15px;color:#ffd96a;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.tk-top span+span{padding-inline-start:12px;border-inline-start:1px solid rgba(255,255,255,.25)}
+.tk-mq{overflow:hidden;border-top:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.18);direction:ltr;white-space:nowrap;padding:6px 0}
+.tk-track{display:inline-block;padding-inline-start:100%;direction:rtl;font-size:13.5px;animation:tkmove var(--tk-dur,30s) linear infinite}
+.tk-mq:hover .tk-track,.tk-mq:active .tk-track{animation-play-state:paused}
+.tk-track i{font-style:normal;margin-inline:18px;color:#ffd96a}
+@keyframes tkmove{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.tk-track{animation:none;padding:0 12px;white-space:normal;display:block}.tk-mq{white-space:normal}}
+.screen:has(#v-auth:not([hidden])) .ticker,.screen:has(#v-loading:not([hidden])) .ticker{display:none}
+@media (min-width:700px){.ticker{align-self:center;width:min(100% - 24px,var(--col))}}
+/* v9.1: iPhone safe areas (status bar / notch) */
+.screen{padding-top:env(safe-area-inset-top,0px);box-sizing:border-box}
 .acard{width:100%;max-width:440px;box-sizing:border-box}
 .card{padding:18px}
 .card h3{margin:0 0 10px}
@@ -401,6 +417,9 @@ a{color:#ffd23f}
 /* ---- profile photo ---- */
 .avatar{position:relative;cursor:pointer;overflow:visible;width:84px;height:84px}
 .avatar img,.mini img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+/* v9.1: keep photo inside the circle on Safari */
+.avatar img{position:absolute;inset:0;width:100%;height:100%;max-width:none;aspect-ratio:1/1}
+.mini{position:relative;overflow:hidden}.mini img{position:absolute;inset:0;max-width:none}
 .mini{overflow:hidden}
 .av-edit{position:absolute;bottom:-2px;inset-inline-end:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:#fffdf6;border:2px solid #d6a53a;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .avatar.big{width:120px;height:120px;margin:4px auto 8px;font-size:48px;cursor:default;overflow:hidden}
@@ -486,6 +505,7 @@ html[data-mode="cream"] .rtable td{border-bottom-color:#eadfc2}
 #rp-sum{padding:0 4px;font-weight:600}
 </style></head><body>
 <div class="wrap"><div class="phone"><div class="screen" id="screen"><div class="wm" aria-hidden="true"></div>
+<div class="ticker" id="ticker" hidden><div class="tk-top"><b id="tk-time"></b><span id="tk-greg"></span><span id="tk-copt"></span></div><div class="tk-mq" id="tk-mq" hidden><div class="tk-track" id="tk-track"></div></div></div>
 
 <section class="view" id="v-loading"><div class="loading">…</div></section>
 
@@ -505,10 +525,11 @@ html[data-mode="cream"] .rtable td{border-bottom-color:#eadfc2}
       <div class="field"><label for="j-name"><span data-i="fullName"></span> <span class="req">*</span></label><input id="j-name" type="text" required></div>
       <div class="field"><label><span data-i="gender"></span> <span class="req">*</span></label>
         <div class="pair"><button type="button" class="opt on" data-g="male"><i class="emo">👦</i> <span data-i="male"></span></button><button type="button" class="opt" data-g="female"><i class="emo">👧</i> <span data-i="female"></span></button></div></div>
-      <div class="field"><label for="j-rank" data-i="rank"></label><select id="j-rank"></select></div>
+      <div class="field"><label for="j-rank" data-i="rank"></label><select id="j-rank" required></select></div>
       <div class="field"><label for="j-year"><span data-i="year"></span> <span class="req">*</span></label><select id="j-year"></select></div>
-      <div class="field"><label for="j-phone" data-i="mobile"></label><input id="j-phone" class="tel" type="tel"></div>
-      <div class="field"><label for="j-parent" data-i="parent"></label><input id="j-parent" class="tel" type="tel"></div>
+      <div class="field"><label for="j-phone" data-i="mobile"></label><input id="j-phone" class="tel" type="tel" required></div>
+      <div class="field"><label for="j-parent" data-i="parent"></label><input id="j-parent" class="tel" type="tel" required></div>
+      <div class="field"><label for="j-photo"><span id="j-photo-l"></span> <span class="req">*</span></label><input id="j-photo" type="file" accept="image/*" required><img id="j-prev" alt="" hidden style="width:96px;height:96px;border-radius:50%;object-fit:cover;align-self:center;border:2px solid var(--g2)"></div>
       <div class="field"><label for="j-user"><span data-i="user"></span> <span class="req">*</span></label><input id="j-user" type="text" dir="ltr" autocapitalize="none" style="text-align:start" required><span class="muted" data-i="userHint"></span></div>
       <div class="field"><label for="j-pass"><span data-i="pass"></span> <span class="req">*</span></label><input id="j-pass" type="password" minlength="8" required autocomplete="new-password"></div>
       <button class="btn" type="submit" id="join-btn" data-i="sendReq"></button>
