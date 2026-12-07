@@ -344,13 +344,153 @@ a{color:#ffd23f}
 /* v7: tablets and phones turned sideways fill the whole screen (no phone frame) and the content stays centred */
 @media (min-width:521px) and (max-width:1400px) and (pointer:coarse), (min-width:521px) and (max-height:620px){body{padding:0!important;margin:0}.wrap{gap:0;max-width:none}.phone{max-width:none;height:100vh;height:100dvh;max-height:none;min-height:0;border-radius:0;padding:0;box-shadow:none}.screen{border-radius:0}.view>.pad{width:100%;max-width:820px;margin-inline:auto;padding-inline:max(16px,env(safe-area-inset-left,0px))}.view>.bar{padding-inline:max(16px,env(safe-area-inset-left,0px))}.acard{max-width:480px;margin-inline:auto}}
 @media (orientation:landscape) and (min-width:700px) and (pointer:coarse), (orientation:landscape) and (min-width:700px) and (max-height:620px){.grid6{grid-template-columns:repeat(3,1fr)}}
+/* v8: change log screen */
+.au-tabs{grid-template-columns:repeat(4,1fr)!important}.au-tabs button{padding:8px 4px;font-size:13px}
+.row.au{align-items:flex-start}.row.au .t{gap:2px}
+.chg{display:inline-block;font-size:13px;padding:1px 8px;margin-top:2px;border-radius:8px;background:rgba(224,178,90,.12);color:var(--gold);width:fit-content}
+/* ================= v9 design layer: spacing, buttons, cream + night themes ================= */
+:root{--gut:16px;--col:980px}
+/* ---- layout: phone = full screen; tablet and desktop = centred column, no phone frame ---- */
+@media (min-width:521px){
+  body{padding:0!important;margin:0}.wrap{gap:0;max-width:none}
+  .phone{max-width:none;width:100%;height:100vh;height:100dvh;max-height:none;min-height:0;border-radius:0;padding:0;box-shadow:none;background:transparent}
+  .screen{border-radius:0}
+}
+.bar{padding-block:12px;padding-inline:max(var(--gut),calc((100% - var(--col))/2 + var(--gut)));min-height:64px}
+.view>.pad{width:100%;max-width:var(--col);margin-inline:auto;padding:20px var(--gut) 32px;gap:16px;box-sizing:border-box}
+@supports (padding:max(1px,env(safe-area-inset-left))){.view>.pad{padding-inline:max(var(--gut),env(safe-area-inset-left),env(safe-area-inset-right))}}
+#v-auth{padding:20px var(--gut) 28px}
+.acard{width:100%;max-width:440px;box-sizing:border-box}
+.card{padding:18px}
+.card h3{margin:0 0 10px}
+.grid6{gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile{min-height:132px;padding:20px 12px}
+@media (min-width:700px){.grid6{grid-template-columns:repeat(3,minmax(0,1fr))}:root{--gut:24px}}
+@media (min-width:1100px){.grid6{grid-template-columns:repeat(4,minmax(0,1fr))}:root{--gut:32px}.tile{min-height:150px}
+  #mat-list{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important}
+  #mat-list>.pair{grid-column:1/-1}}
+#mat-list{display:grid!important;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+#logout{display:flex;align-items:center;justify-content:center;gap:8px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair>.btn,.pair>a.btn{min-width:0}
+.btn{min-height:50px}
+.field{display:flex;flex-direction:column;gap:6px}
+.sheet-card{gap:14px;padding:22px 20px 28px}
+@media (min-width:700px){.sheet-card{max-width:480px}}
+
+/* ---- the subjects cards: title on one side, tidy action buttons on the other ---- */
+.chead{display:flex;align-items:center;gap:12px;margin:0 0 6px}
+.chead h3{flex:1;min-width:0;margin:0;display:flex;align-items:center;gap:8px;font-size:18px}
+.chead .acts{display:flex;align-items:center;gap:8px;flex:none}
+.mini-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:38px;min-width:38px;padding:0 14px;margin:0;border-radius:12px;font:inherit;font-size:14px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer;transition:transform .15s,background .2s}
+.mini-btn:active{transform:scale(.95)}
+.mini-btn.ico{padding:0;width:38px}
+.row{min-height:52px;padding:10px 4px;gap:12px}
+.row .mini-btn{height:36px;min-width:36px;padding:0;width:36px;flex:none}
+.pill{flex:none}
+.lesson-add{margin-top:4px}
+
+/* ---- schools list (owner): each school shows its own logo ---- */
+.slogo{width:48px;height:48px;flex:none;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.07);border:1px solid var(--k-line,rgba(255,255,255,.14))}
+.slogo img{width:100%;height:100%;object-fit:cover;display:block}
+.slogo .glyph{font-size:28px}
+.slogo.empty{opacity:.7}
+.sdet-logo{width:84px;height:84px;margin:0 auto;border-radius:22px}
+.sdet-logo .glyph{font-size:50px}
+
+/* ---- profile photo ---- */
+.avatar{position:relative;cursor:pointer;overflow:visible;width:84px;height:84px}
+.avatar img,.mini img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.mini{overflow:hidden}
+.av-edit{position:absolute;bottom:-2px;inset-inline-end:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:#fffdf6;border:2px solid #d6a53a;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.avatar.big{width:120px;height:120px;margin:4px auto 8px;font-size:48px;cursor:default;overflow:hidden}
+.hello{gap:8px}.hello b{font-size:18px}
+/* ---- theme toggle ---- */
+#theme-btn,#theme-btn2{min-width:40px;justify-content:center}
+
+/* ---- CREAM (light) theme ---- */
+html[data-mode="cream"]:root{color-scheme:light;
+  --bg:#f7f0dc;--surface:#fffdf6;--surface-2:#f7f0dc;--line:#e4d8b8;--ink:#2a2214;--muted:#7a6c4e;--gold:#9a6a0c;--gold-soft:#f3e6bd;--frame:transparent;
+  --k-line:#e4d8b8;--k-ink:#2a2214;--k-muted:#7a6c4e;--k-gold:#8f620a}
+html[data-mode="cream"] body{background:#f7f0dc;color:var(--ink)}
+html[data-mode="cream"] .screen{background:linear-gradient(180deg,#fbf5e4,#f4ead0)}
+html[data-mode="cream"] .screen::before{background:#ffcf7a;opacity:.38}
+html[data-mode="cream"] .screen::after{background:#ffe7a8;opacity:.5}
+html[data-mode="cream"] .wm{opacity:.045!important;filter:sepia(1) saturate(.6)}
+html[data-mode="cream"] #v-auth,html[data-mode="cream"] .view{color:var(--ink)}
+html[data-mode="cream"] .acard{background:rgba(255,253,246,.88)!important;border:1px solid #e4d8b8!important;box-shadow:0 18px 44px -22px rgba(140,100,20,.45)!important}
+html[data-mode="cream"] .acard .tabs,html[data-mode="cream"] .pad>.tabs,html[data-mode="cream"] .v-page .tabs{background:#efe4c6!important}
+html[data-mode="cream"] .acard .tabs button,html[data-mode="cream"] .pad .tabs button{color:#6b5d3d}
+html[data-mode="cream"] .acard label,html[data-mode="cream"] label{color:#4a3f27}
+html[data-mode="cream"] .acard input,html[data-mode="cream"] .acard select,html[data-mode="cream"] input[type=number],html[data-mode="cream"] input[type=date],html[data-mode="cream"] input[type=url],html[data-mode="cream"] textarea,html[data-mode="cream"] input[type=text],html[data-mode="cream"] input[type=tel],html[data-mode="cream"] input[type=password],html[data-mode="cream"] input[type=email],html[data-mode="cream"] select{background:#fffefb!important;border:1.5px solid #dccfa9!important;color:#2a2214}
+html[data-mode="cream"] select option{background:#fffdf6;color:#2a2214}
+html[data-mode="cream"] .acard input:focus,html[data-mode="cream"] .acard select:focus{border-color:#c9951f!important;box-shadow:0 0 0 4px rgba(201,149,31,.18)}
+html[data-mode="cream"] .acard .opt{background:#fffefb!important;border:1.5px solid #dccfa9!important;color:#2a2214}
+html[data-mode="cream"] .brand .logo,html[data-mode="cream"] .slogo{background:#fff8e3;box-shadow:0 0 0 2px #d6a53a,0 8px 22px rgba(190,140,30,.28);animation:none}
+html[data-mode="cream"] .slogo{box-shadow:none;border-color:#e4d8b8}
+html[data-mode="cream"] .brand .appname,html[data-mode="cream"] .bar .appname{background:linear-gradient(100deg,#8f620a,#c9951f 45%,#8f620a);-webkit-background-clip:text;background-clip:text;color:transparent}
+html[data-mode="cream"] .brand .appname-sub{color:#6b5d3d}html[data-mode="cream"] .brand h1{color:#2a2214}html[data-mode="cream"] .brand .tag{color:#8f620a}
+html[data-mode="cream"] .logo .glyph{background:linear-gradient(135deg,#b07a10,#d9a52c 50%,#8f620a);-webkit-background-clip:text;background-clip:text;filter:none}
+html[data-mode="cream"] .btn.ghost{background:#fffaf0!important;color:#7a520a;border:1.5px solid #e0d2a8!important}
+html[data-mode="cream"] .devfoot{border-top-color:#e4d8b8}html[data-mode="cream"] .devfoot b{color:#8f620a}
+html[data-mode="cream"] .auth-top .icon-btn,html[data-mode="cream"] .icon-btn{background:#fffaf0!important;border:1px solid #e0d2a8!important;color:#4a3f27}
+html[data-mode="cream"] .bar{background:rgba(255,251,238,.88);border-bottom:1px solid #e4d8b8}
+html[data-mode="cream"] .bar small,html[data-mode="cream"] .muted{color:#7a6c4e}
+html[data-mode="cream"] .card{background:#fffdf6;border:1px solid #e8dcbb;box-shadow:0 8px 22px -16px rgba(140,100,20,.4)}
+html[data-mode="cream"] .tile{background:#fffdf6!important;border:1.5px solid #e8dcbb!important;color:#2a2214;box-shadow:0 10px 24px -16px rgba(140,100,20,.5)}
+html[data-mode="cream"] .tile:hover{border-color:#c9951f!important}
+html[data-mode="cream"] .row,html[data-mode="cream"] .stu{border-bottom-color:#eadfc2}
+html[data-mode="cream"] .row.me{background:#fbefc9}
+html[data-mode="cream"] .mini-btn{background:#fffaf0;border:1px solid #e0d2a8;color:#7a520a}
+html[data-mode="cream"] .mini-btn.bad{color:#b03a3a;background:#fff3f1;border-color:#f0cfc9}
+html[data-mode="cream"] .pill{background:#f3e9cb;color:#6b5d3d}
+html[data-mode="cream"] .pill.ok{background:#dff1e6;color:#1f6b45}html[data-mode="cream"] .pill.warn{background:#fbe8d2;color:#9a4f12}html[data-mode="cream"] .pill.bad{background:#f8e0dd;color:#a53434}html[data-mode="cream"] .pill.g{background:#f6e7b8;color:#7a520a}
+html[data-mode="cream"] a{color:#8f620a}
+html[data-mode="cream"] .alert.warn{background:#fcebd5!important;color:#8a4a10!important}
+html[data-mode="cream"] .alert.ok{background:#dff1e6!important;color:#1f6b45!important}
+html[data-mode="cream"] .sheet{background:rgba(60,45,15,.4)}
+html[data-mode="cream"] .sheet-card{background:#fffdf6;border:1px solid #e4d8b8;color:#2a2214}
+html[data-mode="cream"] .chk input{accent-color:#c9951f}
+html[data-mode="cream"] .avatar{color:#2a2214}
+html[data-mode="cream"] .stu .mini{color:#2a2214}
+html[data-mode="cream"] .toast{background:#2a2214;color:#fff}
+html[data-mode="cream"] .bar h2,html[data-mode="cream"] .card h3,html[data-mode="cream"] .card b,html[data-mode="cream"] .row b,html[data-mode="cream"] .stu b,html[data-mode="cream"] .hello b,html[data-mode="cream"] .sheet-card h3,html[data-mode="cream"] .sheet-card b,html[data-mode="cream"] .row .t,html[data-mode="cream"] .card,html[data-mode="cream"] .sheet-card{color:var(--ink)}
+html[data-mode="cream"] .bar h2 .appname{-webkit-text-fill-color:transparent}
+html[data-mode="cream"] .card .muted,html[data-mode="cream"] .row .muted,html[data-mode="cream"] .hello .muted{color:#7a6c4e}
+
+/* ---- developer bar: logo + name + phone, gold frame, bottom of every screen ---- */
+.devbar{flex:none;position:relative;z-index:6;display:flex;align-items:center;justify-content:center;gap:12px;margin:8px max(12px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom));padding:6px 14px 6px 6px;border-radius:999px;box-sizing:border-box;
+  border:2px solid transparent;background:linear-gradient(var(--surface-2,#0b0f24),var(--surface-2,#0b0f24)) padding-box,linear-gradient(135deg,#fff3c4 0%,#e8c45a 24%,#a77d1c 50%,#f6dc85 72%,#c99a2e 100%) border-box;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.devbar .dl{width:46px;height:46px;flex:none;padding:3px;box-sizing:border-box;border-radius:50%;background:linear-gradient(135deg,#fff3c4,#e8c45a 24%,#a77d1c 50%,#f6dc85 72%,#c99a2e)}
+.devbar .dl img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;background:#fff}
+.devbar .dt{display:flex;flex-direction:column;line-height:1.35;min-width:0;font-size:11px;color:var(--muted)}
+.devbar .dt b{font-size:13px;color:#e2bf55;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.devbar .dt .dph{direction:ltr;unicode-bidi:isolate;color:var(--ink);font-weight:600}
+html[data-mode="cream"] .devbar{background:linear-gradient(#fffdf6,#fffdf6) padding-box,linear-gradient(135deg,#fff3c4 0%,#e8c45a 24%,#a77d1c 50%,#f6dc85 72%,#c99a2e 100%) border-box;box-shadow:0 6px 16px -8px rgba(140,100,20,.5)}
+html[data-mode="cream"] .devbar .dt b{color:#8f620a}
+.screen:has(#v-auth:not([hidden])) .devbar,.screen:has(#v-loading:not([hidden])) .devbar{display:none}
+@media (min-width:700px){.devbar{align-self:center;min-width:360px}}
+.devfoot .logo{padding:3px;box-sizing:border-box;border-radius:50%;background:linear-gradient(135deg,#fff3c4,#e8c45a 24%,#a77d1c 50%,#f6dc85 72%,#c99a2e);box-shadow:0 4px 12px rgba(0,0,0,.3)!important;animation:none}
+.devfoot .logo img{border-radius:50%;width:100%;height:100%;object-fit:cover;background:#fff}
+@media (min-width:1100px){.devmark{width:60px;height:60px}}
+
+/* ---- reports ---- */
+.rwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}
+.rtable{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+.rtable th{position:sticky;top:0;text-align:start;font-weight:700;padding:9px 8px;border-bottom:2px solid var(--line,rgba(255,255,255,.2));color:var(--gold,#ffd23f);white-space:nowrap;background:inherit}
+.rtable td{padding:9px 8px;border-bottom:1px solid var(--line,rgba(255,255,255,.1));white-space:nowrap}
+.rtable tbody tr:hover td{background:rgba(255,210,63,.08)}
+.rp-f{gap:12px}.rp-f [hidden]{display:none!important}
+html[data-mode="cream"] .rtable th{color:#8f620a}
+html[data-mode="cream"] .rtable td{border-bottom-color:#eadfc2}
+#rp-sum{padding:0 4px;font-weight:600}
 </style></head><body>
 <div class="wrap"><div class="phone"><div class="screen" id="screen"><div class="wm" aria-hidden="true"></div>
 
 <section class="view" id="v-loading"><div class="loading">…</div></section>
 
 <section class="view" id="v-auth" hidden>
-  <div class="auth-top"><button class="icon-btn" type="button" id="lang-btn"><i class="emo">🌐</i> <span id="lang-lbl"></span></button><span></span></div>
+  <div class="auth-top"><button class="icon-btn" type="button" id="lang-btn"><i class="emo">🌐</i> <span id="lang-lbl"></span></button><button class="icon-btn" type="button" id="theme-btn" aria-label="theme"><i class="emo">🌙</i></button></div>
   <div class="acard">
     <div class="brand"><div class="logo" id="logo-main"></div><div class="appname">ⲇⲓⲁⲕⲱⲛ</div><div class="appname-sub" data-i="appSub"></div>
       <h1 id="school-name"></h1><div class="tag" id="school-tag"></div></div>
@@ -380,7 +520,7 @@ a{color:#ffd23f}
 <section class="view" id="v-home" hidden>
   <div class="bar"><div class="logo" id="logo-bar" style="width:36px;height:36px;box-shadow:0 0 0 1.5px var(--g2)"></div>
     <h2><span class="appname" style="font-size:20px">ⲇⲓⲁⲕⲱⲛ</span><small id="bar-sub"></small></h2>
-    <button class="icon-btn" type="button" id="lang-btn2"><i class="emo">🌐</i></button></div>
+    <button class="icon-btn" type="button" id="theme-btn2" aria-label="theme"><i class="emo">🌙</i></button><button class="icon-btn" type="button" id="lang-btn2"><i class="emo">🌐</i></button></div>
   <div class="pad">
     <div class="hello"><div class="avatar" id="av"></div><b id="hello-name"></b><span class="muted" id="hello-sub"></span></div>
     <div class="grid6" id="tiles"></div>
@@ -402,6 +542,8 @@ a{color:#ffd23f}
   <div class="bar"><button class="icon-btn back" type="button" data-go="home"></button><h2 id="page-title"></h2></div>
   <div class="pad" id="page-body"></div>
 </section>
+
+<div class="devbar"><div class="dl"><img alt="" src="pinshti-dev-logo.png"></div><div class="dt"><span data-i="createdBy"></span><b>Pinshti Solutions &amp; Software</b><span class="dph">📞 <span class="dev-ph"></span></span></div></div>
 
 <div class="sheet" id="sheet" hidden><div class="sheet-card" id="sheet-card"></div></div>
 
