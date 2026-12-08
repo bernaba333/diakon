@@ -103,7 +103,7 @@
   function field(id, label, val, type, extra) { return '<div class="field"><label for="' + id + '">' + esc(label) + '</label><input id="' + id + '" type="' + (type || "text") + '" value="' + esc(val == null ? "" : val) + '" ' + (extra || "") + "></div>"; }
 
   function applyText() {
-    var jl = $("j-photo-l"); if (jl) jl.textContent = pick("الصورة الشخصية", "Profile photo");
+    var jl = $("j-photo-l"); if (jl) jl.textContent = pick("الصورة الشخصية", "Profile photo"); try { tickClock(); } catch (e) {}
     var t = X(), d = document.documentElement;
     d.setAttribute("dir", lang === "ar" ? "rtl" : "ltr"); d.setAttribute("lang", lang);
     document.querySelectorAll("[data-i]").forEach(function (e) { var v = t[e.dataset.i]; if (typeof v === "string") e.textContent = v; });
@@ -1192,12 +1192,33 @@
   }
   function tickClock() {
     var el = $("tk-time"); if (!el) return;
-    var d = new Date(), c = copticDate(d), ar = pick("ar", "en") === "ar";
-    el.textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    var d = new Date(), c = copticDate(d), ar = pick("ar", "en") === "ar", hh = "", mm = "", ap = "";
+    try {
+      new Intl.DateTimeFormat(ar ? "ar-EG" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(d).forEach(function (p) {
+        if (p.type === "hour") hh = p.value; else if (p.type === "minute") mm = p.value; else if (p.type === "dayPeriod") ap = p.value;
+      });
+    } catch (e) {}
+    if (!hh) { hh = String(d.getHours() % 12 || 12); mm = ("0" + d.getMinutes()).slice(-2); ap = d.getHours() < 12 ? "AM" : "PM"; }
+    el.textContent = ""; el.appendChild(document.createTextNode(hh));
+    var cs = document.createElement("span"); cs.className = "c"; cs.textContent = ":"; el.appendChild(cs); el.appendChild(document.createTextNode(mm));
+    $("tk-ampm").textContent = ap;
+    $("tk-gl").textContent = ar ? "ميلادي" : "Gregorian"; $("tk-cl").textContent = ar ? "قبطي" : "Coptic";
     try { $("tk-greg").textContent = d.toLocaleDateString(ar ? "ar-EG" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); } catch (e) { $("tk-greg").textContent = d.toDateString(); }
-    $("tk-copt").textContent = (ar ? "🗓 " : "") + c.d + " " + (ar ? COPT_AR : COPT_EN)[c.m - 1] + " " + c.y + (ar ? " ش" : " AM");
+    var num = function (n) { try { return n.toLocaleString(ar ? "ar-EG" : "en-US", { useGrouping: false }); } catch (e) { return String(n); } };
+    $("tk-copt").textContent = num(c.d) + " " + (ar ? COPT_AR : COPT_EN)[c.m - 1] + " " + num(c.y) + (ar ? " ش" : " AM");
   }
   function tickerSchoolId() { return me ? (isSuper() ? ctxId : me.school_id) : null; }
+  /* the news strip: text enters from the start edge, crosses the strip and leaves, then comes again */
+  function tickRun() {
+    var mq = $("tk-mq"), tr = $("tk-track"); if (!mq || mq.hidden || !tr.firstChild) return;
+    var w = mq.clientWidth, tw = tr.scrollWidth; if (!w || !tw) return;
+    /* Arabic reads right to left, so the strip moves rightwards and the FIRST words lead; English moves leftwards */
+    var ar = pick("ar", "en") === "ar"; tr.style.direction = ar ? "rtl" : "ltr";
+    tr.style.setProperty("--tk-from", (ar ? -tw : w) + "px"); tr.style.setProperty("--tk-to", (ar ? w : -tw) + "px");
+    tr.style.setProperty("--tk-dur", Math.max(10, Math.round((w + tw) / 55)) + "s");
+    tr.style.animation = "none"; void tr.offsetWidth; tr.style.animation = "";
+  }
+  window.addEventListener("resize", function () { clearTimeout(tickRun._h); tickRun._h = setTimeout(tickRun, 250); });
   function loadTicker() {
     var tk = $("ticker"), mq = $("tk-mq"), tr = $("tk-track"); if (!tk) return;
     tk.hidden = !me; tickClock(); mq.hidden = true; tr.textContent = "";
@@ -1208,11 +1229,19 @@
         if (i) { var s = document.createElement("i"); s.textContent = "✦"; tr.appendChild(s); }
         var sp = document.createElement("span"); sp.textContent = (it.kind === "verse" ? "📖 " : "📰 ") + it.body; tr.appendChild(sp);
       });
-      var n = tr.textContent.length; tr.style.setProperty("--tk-dur", Math.max(20, Math.round(n * 0.32)) + "s");
-      mq.hidden = false;
+      mq.hidden = false; tickRun(); setTimeout(tickRun, 400);
     }, function () {});
   }
-  setInterval(tickClock, 20000);
+  /* wave on the app name (letters rise one after another) */
+  function waveName() {
+    var list = document.querySelectorAll(".appname:not(.wave)");
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i], txt = el.textContent; el.setAttribute("aria-label", txt); el.classList.add("wave"); el.textContent = "";
+      Array.prototype.forEach.call(txt, function (ch, k) { var s = document.createElement("span"); s.className = "wv"; s.setAttribute("aria-hidden", "true"); s.style.setProperty("--i", k); s.textContent = ch; el.appendChild(s); });
+    }
+  }
+  waveName();
+  setInterval(tickClock, 15000);
 
   /* ---------- v9.3: device lock with fingerprint / face / pattern (WebAuthn, convenience lock only) ---------- */
   var BIO_KEY = "diakon-bio";

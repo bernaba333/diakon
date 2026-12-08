@@ -361,17 +361,45 @@ a{color:#ffd23f}
 @supports (padding:max(1px,env(safe-area-inset-left))){.view>.pad{padding-inline:max(var(--gut),env(safe-area-inset-left),env(safe-area-inset-right))}}
 #v-auth{padding:20px var(--gut) 28px}
 .pw-wrap{position:relative;display:block;width:100%}.pw-wrap input{width:100%;padding-inline-end:46px!important}.pw-eye{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:none;font-size:18px;cursor:pointer;padding:0;line-height:1}
-/* v9.4: top ticker (clock, dates, news / verses) */
-.ticker{flex:none;position:relative;z-index:7;margin:8px max(12px,env(safe-area-inset-left)) 0;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#1a2350,#2c3a7a);color:#fff8e6;border:1.5px solid #c99a2e;box-shadow:0 6px 16px -8px rgba(0,0,0,.5)}
-.tk-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:6px 12px;font-size:12.5px}
-.tk-top b{font-size:15px;color:#ffd96a;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
-.tk-top span+span{padding-inline-start:12px;border-inline-start:1px solid rgba(255,255,255,.25)}
-.tk-mq{overflow:hidden;border-top:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.18);direction:ltr;white-space:nowrap;padding:6px 0}
-.tk-track{display:inline-block;padding-inline-start:100%;direction:rtl;font-size:13.5px;animation:tkmove var(--tk-dur,30s) linear infinite}
+/* v9.4/9.6: top ticker (clock, dates, news / verses) */
+.ticker{--tk-gold:#e8c45a;flex:none;position:relative;z-index:7;margin:8px max(12px,env(safe-area-inset-left)) 0;border-radius:20px;overflow:hidden;color:#fff8e6;
+  background:linear-gradient(#141b44,#1b2558) padding-box,linear-gradient(135deg,#fff3c4 0%,#e8c45a 22%,#a77d1c 50%,#f6dc85 74%,#c99a2e 100%) border-box;border:1.5px solid transparent;box-shadow:0 10px 24px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08)}
+.ticker::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 0% 0%,rgba(255,210,100,.16),transparent 55%)}
+.tk-top{position:relative;display:flex;align-items:center;gap:14px;padding:10px 16px}
+.tk-clock{display:flex;align-items:baseline;gap:6px;padding-inline-end:14px;border-inline-end:1px solid rgba(232,196,90,.35);flex:none}
+.tk-clock b{font-family:var(--f-display),"Cairo",system-ui,sans-serif;font-size:30px;line-height:1;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;
+  background:linear-gradient(180deg,#fff3c4,#e8c45a 55%,#c99a2e);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.tk-clock b .c{animation:tkblink 1s steps(2,jump-none) infinite}
+.tk-clock small{font-size:12px;font-weight:700;color:#e8c45a}
+@keyframes tkblink{50%{opacity:.25}}
+.tk-dates{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.tk-d{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;line-height:1.4}
+.tk-d em{font-style:normal;flex:none;min-width:44px;text-align:center;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:1px 8px;border-radius:999px;color:#2a2214;background:linear-gradient(135deg,#ffe9a0,#e8c45a)}
+.tk-d span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff8e6}
+.tk-mq{position:relative;height:34px;overflow:hidden;border-top:1px solid rgba(232,196,90,.3);background:rgba(0,0,0,.22);direction:ltr}
+.tk-track{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;white-space:nowrap;direction:rtl;font-size:14px;will-change:transform;transform:translateX(110vw);
+  animation:tkmove var(--tk-dur,24s) linear infinite}
 .tk-mq:hover .tk-track,.tk-mq:active .tk-track{animation-play-state:paused}
-.tk-track i{font-style:normal;margin-inline:18px;color:#ffd96a}
-@keyframes tkmove{from{transform:translateX(0)}to{transform:translateX(-100%)}}
-@media (prefers-reduced-motion:reduce){.tk-track{animation:none;padding:0 12px;white-space:normal;display:block}.tk-mq{white-space:normal}}
+.tk-track i{font-style:normal;margin-inline:22px;color:#e8c45a}
+@keyframes tkmove{from{transform:translateX(var(--tk-from,110vw))}to{transform:translateX(var(--tk-to,-100%))}}
+@media (prefers-reduced-motion:reduce){.tk-track{animation:none;position:static;transform:none;white-space:normal;padding:0 12px}.tk-mq{height:auto;padding:6px 0}.tk-clock b .c{animation:none}}
+html[data-mode="cream"] .ticker{color:#2a2214;background:linear-gradient(#fffdf6,#fbf3dc) padding-box,linear-gradient(135deg,#fff3c4 0%,#e8c45a 22%,#a77d1c 50%,#f6dc85 74%,#c99a2e 100%) border-box;box-shadow:0 10px 22px -14px rgba(140,100,20,.6)}
+html[data-mode="cream"] .ticker::before{background:radial-gradient(120% 90% at 0% 0%,rgba(232,196,90,.25),transparent 55%)}
+html[data-mode="cream"] .tk-clock{border-inline-end-color:rgba(167,125,28,.4)}
+html[data-mode="cream"] .tk-clock b{background:linear-gradient(180deg,#b9831a,#8f620a);-webkit-background-clip:text;background-clip:text}
+html[data-mode="cream"] .tk-clock small{color:#8f620a}
+html[data-mode="cream"] .tk-d span{color:#2a2214}
+html[data-mode="cream"] .tk-mq{background:rgba(232,196,90,.16);border-top-color:rgba(167,125,28,.3)}
+html[data-mode="cream"] .tk-track{color:#2a2214}html[data-mode="cream"] .tk-track i{color:#a77d1c}
+/* v9.6: wave on the app name */
+:root{--wv-g:linear-gradient(100deg,#ffd23f,#ff9a3c 40%,#ffd23f 70%,#fff2b0)}
+html[data-mode="cream"]{--wv-g:linear-gradient(100deg,#8f620a,#c9951f 45%,#8f620a)}
+.appname.wave{background:none!important;animation:none!important;-webkit-text-fill-color:initial;color:inherit;display:inline-flex;justify-content:center}
+.appname.wave .wv{display:inline-block;background:var(--wv-g);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
+  animation:wvup 2.4s ease-in-out infinite,wvshine 5s linear infinite;animation-delay:calc(var(--i)*.16s),calc(var(--i)*-.4s)}
+@keyframes wvup{0%,100%{transform:translateY(0)}30%{transform:translateY(-.22em)}60%{transform:translateY(.08em)}}
+@keyframes wvshine{from{background-position:0 0}to{background-position:260% 0}}
+@media (prefers-reduced-motion:reduce){.appname.wave .wv{animation:none}}
 .screen:has(#v-auth:not([hidden])) .ticker,.screen:has(#v-loading:not([hidden])) .ticker{display:none}
 @media (min-width:700px){.ticker{align-self:center;width:min(100% - 24px,var(--col))}}
 /* v9.1: iPhone safe areas (status bar / notch) */
@@ -505,7 +533,7 @@ html[data-mode="cream"] .rtable td{border-bottom-color:#eadfc2}
 #rp-sum{padding:0 4px;font-weight:600}
 </style></head><body>
 <div class="wrap"><div class="phone"><div class="screen" id="screen"><div class="wm" aria-hidden="true"></div>
-<div class="ticker" id="ticker" hidden><div class="tk-top"><b id="tk-time"></b><span id="tk-greg"></span><span id="tk-copt"></span></div><div class="tk-mq" id="tk-mq" hidden><div class="tk-track" id="tk-track"></div></div></div>
+<div class="ticker" id="ticker" hidden><div class="tk-top"><div class="tk-clock" dir="ltr"><b id="tk-time"></b><small id="tk-ampm"></small></div><div class="tk-dates"><div class="tk-d"><em id="tk-gl"></em><span id="tk-greg"></span></div><div class="tk-d"><em id="tk-cl"></em><span id="tk-copt"></span></div></div></div><div class="tk-mq" id="tk-mq" hidden><div class="tk-track" id="tk-track"></div></div></div>
 
 <section class="view" id="v-loading"><div class="loading">…</div></section>
 
